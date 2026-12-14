@@ -1,4 +1,3 @@
-# SOC-Incident-Triage-Severity-Advisor
 # SOC Incident Triage & Severity Advisor
 
 A browser-based decision-support tool that helps first responders and SOC analysts triage a security incident. It turns the facts of an incident into a severity level, a risk decision, a recommended risk treatment, and staged do / do-not guidance, then exports the assessment as a PDF.
