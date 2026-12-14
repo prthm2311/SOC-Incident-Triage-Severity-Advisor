@@ -1,0 +1,244 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SOC Incident Triage & Severity Advisor</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <!-- PDF Generation Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.0/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+</head>
+<body>
+    <div class="dashboard">
+        <header>
+            <h1>SOC Incident Triage & Severity Advisor</h1>
+            <div class="about-trigger">
+                <button id="about-btn" class="btn-about">About</button>
+            </div>
+        </header>
+
+        <!-- About Modal -->
+        <div id="about-modal" class="modal">
+            <div class="modal-content">
+                <span class="close-modal">&times;</span>
+                <h2>About SOC Incident Triage & Severity Advisor</h2>
+                <div class="about-body">
+                    <p><strong>What is this tool?</strong><br>
+                    This tool is a specialized decision-support system designed for Security Operations Center (SOC) analysts. It streamlines the process of incident triage by classifying security impact based on a standardized risk matrix, removing subjectivity and ensuring priority is based on actual organizational risk.</p>
+                    
+                    <p><strong>Key Features:</strong><br>
+                    - <em>ISO-Aligned Scoring:</em> Uses a Likelihood x Impact matrix aligned with ISO/IEC 27005 and ISO/IEC 27035.<br>
+                    - <em>CIA Triad Analysis:</em> Derives impact from Confidentiality, Integrity, and Availability, with manual override capabilities.<br>
+                    - <em>Data Classification:</em> Integrated guidance for various data types (PII, Credentials, IP) and data status (Exfiltrated, Modified, etc.).<br>
+                    - <em>Staged Guidance:</em> Provides actionable, reasoned advice organized by response phases: Contain, Preserve & Document, and Report & Escalate.<br>
+                    - <em>Professional Reporting:</em> Generates a detailed PDF report including response targets and regulatory considerations.</p>
+                    
+                    <hr class="about-divider">
+                    <h3 style="font-size: 1.1rem; margin-top: 20px;">Sources and Limitations</h3>
+                    <p style="font-size: 0.9rem; color: #ccc;">Guidance is general first-response advice informed by public incident-handling guidance such as NIST SP 800-61 Rev. 3 and CISA ransomware guidance, with severity classified using ISO/IEC 27005 and 27035 concepts. This is temporary guidance and does not replace your organization's formal incident response plan or a qualified SOC professional.</p>
+                    <hr class="about-divider">
+                    <p class="credits">Created by: <strong>Pratham Solanki</strong></p>
+                </div>
+            </div>
+        </div>
+
+        <main class="main-container">
+            <!-- Input and Analysis Panel (Linear) -->
+            <section class="linear-panel">
+                <div class="card report-card">
+                    <h2>Import Incident Report (optional)</h2>
+                    <p class="help-text">Upload a PDF report. The report is read in your browser only and is never uploaded. Suggestions are not applied until you click them.</p>
+                    <input type="file" id="report-upload" accept="application/pdf" class="form-input">
+                    <p id="report-status" class="help-text"></p>
+                    <div id="report-review-panel"></div>
+                </div>
+                <div class="card">
+                    <h2>General Information</h2>
+                    <div class="form-group">
+                        <label for="discovery-time">Date/Time Breach Discovered</label>
+                        <input type="datetime-local" id="discovery-time" class="form-input">
+                    </div>
+                    <div class="form-group">
+                        <label for="description">Brief Description (max 300 chars)</label>
+                        <textarea id="description" maxlength="300" class="form-input" placeholder="Describe the incident..."></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label for="incident-type">Incident Type <span class="tooltip-icon" title="Guidance only; does not affect severity score.">?</span></label>
+                        <select id="incident-type">
+                            <option value="other">Other / not sure</option>
+                            <option value="phishing">Phishing email or suspicious message</option>
+                            <option value="malware_ransomware">Malware or ransomware</option>
+                            <option value="account_compromise">Account compromise / unauthorized access</option>
+                            <option value="data_breach">Data breach or suspected data theft</option>
+                            <option value="outage_dos">Service outage / denial of service</option>
+                            <option value="insider">Suspicious insider activity</option>
+                            <option value="lost_device">Lost or stolen device</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Data Types Involved <span class="tooltip-icon" title="Select every type that may have been affected.">?</span></label>
+                        <div id="data-category-group" class="checkbox-group"></div>
+                        <div id="other-data-wrapper" class="form-group" style="display:none; margin-top:10px;">
+                            <label for="other-data-text">Describe the other data (max 200 chars)</label>
+                            <textarea id="other-data-text" maxlength="200" class="form-input" placeholder="e.g. vendor contracts with bank details"></textarea>
+                        </div>
+                        <p id="category-hint" class="help-text"></p>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="data-status">What happened to the data? <span class="tooltip-icon" title="Helps guide which impact area to check.">?</span></label>
+                        <select id="data-status"></select>
+                        <p id="status-hint" class="help-text"></p>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h2>Risk Assessment (ISO/IEC 27005)</h2>
+                    <div class="form-group">
+                        <label for="likelihood">Likelihood <span class="tooltip-icon" title="How imminent/active is the threat?">?</span></label>
+                        <select id="likelihood">
+                            <option value="1">1 - Unlikely / Contained (Incident appears resolved or isolated)</option>
+                            <option value="2">2 - Possible (Incident may still be active or recur)</option>
+                            <option value="3">3 - Likely (Incident is actively ongoing)</option>
+                            <option value="4">4 - Almost Certain (Incident is active AND spreading/escalating)</option>
+                        </select>
+                    </div>
+
+                    <div class="cia-group">
+                        <h3 class="cia-header">Impact Analysis (CIA Triad)</h3>
+                        <div class="cia-grid">
+                            <div class="form-group">
+                                <label for="confidentiality">Confidentiality <span class="tooltip-icon" title="Impact on data privacy/secrecy.">?</span></label>
+                                <select id="confidentiality" class="cia-select">
+                                    <option value="0">0 - None</option>
+                                    <option value="1">1 - Minimal</option>
+                                    <option value="2">2 - Minor</option>
+                                    <option value="3">3 - Major</option>
+                                    <option value="4">4 - Severe</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="integrity">Integrity <span class="tooltip-icon" title="Impact on data accuracy/trustworthiness.">?</span></label>
+                                <select id="integrity" class="cia-select">
+                                    <option value="0">0 - None</option>
+                                    <option value="1">1 - Minimal</option>
+                                    <option value="2">2 - Minor</option>
+                                    <option value="3">3 - Major</option>
+                                    <option value="4">4 - Severe</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="availability">Availability <span class="tooltip-icon" title="Impact on system uptime/access.">?</span></label>
+                                <select id="availability" class="cia-select">
+                                    <option value="0">0 - None</option>
+                                    <option value="1">1 - Minimal</option>
+                                    <option value="2">2 - Minor</option>
+                                    <option value="3">3 - Major</option>
+                                    <option value="4">4 - Severe</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-group override-group">
+                        <label class="checkbox-container">
+                            <input type="checkbox" id="impact-override"> 
+                            <span class="checkmark"></span> Manual Impact Override
+                        </label>
+                        <select id="impact-level" class="override-select" disabled>
+                            <option value="1">1 - Minimal</option>
+                            <option value="2">2 - Minor</option>
+                            <option value="3">3 - Major</option>
+                            <option value="4">4 - Severe</option>
+                        </select>
+                    </div>
+                    
+                    <p id="flag-hint" class="help-text impact-hint">2+ flags checked: consider Impact 3 or higher.</p>
+                    <div class="risk-matrix-container">
+                        <div id="risk-matrix" class="risk-matrix" aria-label="Likelihood by Impact risk matrix"></div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h2>Impact Flags (Guidance)</h2>
+                    <div class="checkbox-group">
+                        <label class="checkbox-container">
+                            <input type="checkbox" class="impact-flag" data-flag="malicious"> 
+                            <span class="checkmark"></span> Evidence of Malicious Intent
+                        </label>
+                        <label class="checkbox-container">
+                            <input type="checkbox" class="impact-flag" data-flag="exfiltration"> 
+                            <span class="checkmark"></span> Suspected Data Exfiltration
+                        </label>
+                        <label class="checkbox-container">
+                            <input type="checkbox" class="impact-flag" data-flag="disruption"> 
+                            <span class="checkmark"></span> Business Process Disruption
+                        </label>
+                        <label class="checkbox-container">
+                            <input type="checkbox" class="impact-flag" data-flag="visibility"> 
+                            <span class="checkmark"></span> External Visibility / Reputation Risk
+                        </label>
+                    </div>
+                </div>
+
+                <div class="card do-card">
+                    <h2>Immediate "Do"s</h2>
+                    <ul id="do-list" class="guidance-list">
+                        <li>Enter incident details to see guidance.</li>
+                    </ul>
+                </div>
+
+                <div class="card dont-card">
+                    <h2>Immediate "Do Not"s</h2>
+                    <ul id="dont-list" class="guidance-list">
+                        <li>Enter incident details to see guidance.</li>
+                    </ul>
+                </div>
+
+                <div class="card treatment-card">
+                    <h2>Recommended Risk Treatment</h2>
+                    <div id="recommended-treatment">Awaiting assessment...</div>
+                </div>
+
+                <button id="export-pdf" class="btn-export-main" onclick="generatePDF()">
+                    📥 Download PDF Report
+                </button>
+            </section>
+
+            <!-- Floating Severity Meter -->
+            <div class="severity-floating-card">
+                <div class="card gauge-card">
+                    <h2>Preliminary Severity</h2>
+                    <div class="gauge-container">
+                        <div class="gauge-arc"></div>
+                        <div id="severity-gauge" class="gauge-needle"></div>
+                        <div class="gauge-labels">
+                            <span>Low</span>
+                            <span>Medium</span>
+                            <span>High</span>
+                            <span>Critical</span>
+                        </div>
+                    </div>
+                    <div id="severity-band" class="severity-text">Low</div>
+                    <div id="severity-classification" class="classification-display">Likelihood 1 x Impact 1</div>
+                    <div class="risk-eval-container">
+                        <span id="risk-decision" class="risk-badge">ACCEPTABLE</span>
+                        <p id="risk-eval-text" class="eval-text">Risk may be accepted with routine monitoring.</p>
+                        <p id="response-target" class="response-target-text"></p>
+                    </div>
+                </div>
+            </div>
+        </main>
+        <footer class="disclaimer">
+            <p><strong>DISCLAIMER:</strong> This tool provides a preliminary assessment for first-response triage and does not replace your organization's formal Incident Response Plan or a qualified SOC professional.</p>
+        </footer>
+    </div>
+    <script src="report-analyzer.js"></script>
+    <script src="script.js"></script>
+</body>
+</html>
